@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="km">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ប្រព័ន្ធគ្រប់គ្រងលុយ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Khmer:wght@400;700&display=swap');
+        body {
+            font-family: 'Noto Sans Khmer', sans-serif;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            background-color: #0d1117;
+            color: #c9d1d9;
+        }
+        .card {
+            background-color: #161b22;
+            border: 1px solid #30363d;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.08);
+        }
+        .input-field {
+            background-color: #0d1117;
+            border: 1px solid #30363d;
+            color: #c9d1d9;
+            padding: 0.5rem 0.75rem;
+        }
+        .action-button {
+            transition: transform 0.2s ease-in-out;
+        }
+        .action-button:hover {
+            transform: scale(1.1);
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 min-h-screen p-4 flex items-center justify-center">
+    <div class="max-w-6xl w-full mx-auto p-6 space-y-6">
+
+        <!-- Header -->
+        <header class="text-center">
+            <h1 class="text-3xl sm:text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-emerald-400">ប្រព័ន្ធគ្រប់គ្រងលុយ</h1>
+            <p class="text-lg text-gray-400 mt-2">តាមដានប្រតិបត្តិការដាក់ និងដកប្រាក់របស់អ្នក</p>
+        </header>
+
+        <!-- Main Content Grid -->
+        <main class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+            <!-- Summary & Chart Panel -->
+            <div class="md:col-span-1 card p-6 rounded-xl">
+                <h2 class="text-2xl font-semibold mb-4 text-emerald-400">របាយការណ៍សង្ខេប</h2>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6 text-center">
+                    <div class="p-4 rounded-lg bg-emerald-700/20">
+                        <p class="text-xs text-gray-400">ប្រាក់បញ្ញើសរុប</p>
+                        <p id="totalDeposit" class="text-xl font-bold text-emerald-400 mt-1">$0.00</p>
+                    </div>
+                    <div class="p-4 rounded-lg bg-red-700/20">
+                        <p class="text-xs text-gray-400">ការដកប្រាក់សរុប</p>
+                        <p id="totalWithdraw" class="text-xl font-bold text-red-400 mt-1">$0.00</p>
+                    </div>
+                    <div class="p-4 rounded-lg bg-blue-700/20">
+                        <p class="text-xs text-gray-400">សមតុល្យសរុប</p>
+                        <p id="totalBalance" class="text-xl font-bold text-blue-400 mt-1">$0.00</p>
+                    </div>
+                </div>
+                <div class="relative h-64">
+                    <canvas id="balanceChart"></canvas>
+                </div>
+            </div>
+
+            <!-- Input Form & Controls -->
+            <div class="md:col-span-2 space-y-6">
+                <div class="card p-6 rounded-xl">
+                    <h2 class="text-2xl font-semibold mb-4 text-blue-400">បញ្ចូលកំណត់ត្រាថ្មី</h2>
+                    <form id="recordForm" class="space-y-4">
+                        <input type="hidden" id="recordId">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <input type="text" id="username" placeholder="ឈ្មោះអ្នកប្រើ" class="input-field rounded-lg w-full">
+                            <input type="number" id="deposit" placeholder="ដាក់ប្រាក់" class="input-field rounded-lg w-full">
+                            <input type="number" id="withdraw" placeholder="ដកប្រាក់" class="input-field rounded-lg w-full">
+                            <input type="date" id="date" class="input-field rounded-lg w-full">
+                        </div>
+                        <button type="submit" id="addRecordBtn" class="w-full py-2 px-4 rounded-lg font-bold text-white bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-600 transition-colors">
+                            <span class="text-lg">បន្ថែមកំណត់ត្រា</span>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Filters & Actions -->
+                <div class="card p-6 rounded-xl flex flex-wrap items-center justify-between gap-4">
+                    <div class="flex-grow space-y-4">
+                        <div class="flex flex-col sm:flex-row gap-4">
+                            <div class="relative flex-grow">
+                                <input type="text" id="searchInput" placeholder="ស្វែងរកតាមឈ្មោះអ្នកប្រើ" class="input-field rounded-lg w-full pl-10">
+                                <svg class="w-5 h-5 absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+                            </div>
+                            <div class="flex flex-col sm:flex-row gap-4">
+                                <input type="date" id="startDate" class="input-field rounded-lg">
+                                <input type="date" id="endDate" class="input-field rounded-lg">
+                            </div>
+                        </div>
+                        <div class="flex flex-wrap gap-2 text-sm">
+                            <button id="filterAll" class="py-2 px-4 rounded-full bg-blue-500 hover:bg-blue-600 text-white font-semibold transition-colors">ទាំងអស់</button>
+                            <button id="filterDeposit" class="py-2 px-4 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white font-semibold transition-colors">ដាក់ប្រាក់តែប៉ុណ្ណោះ</button>
+                            <button id="filterWithdraw" class="py-2 px-4 rounded-full bg-red-500 hover:bg-red-600 text-white font-semibold transition-colors">ដកប្រាក់តែប៉ុណ្ណោះ</button>
+                        </div>
+                    </div>
+                    <div class="flex flex-col sm:flex-row gap-4 w-full sm:w-auto">
+                        <button id="exportBtn" class="flex items-center justify-center gap-2 py-2 px-4 rounded-lg bg-gray-700 hover:bg-gray-600 text-white transition-colors"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"></path></svg><span>នាំចេញ</span></button>
+                        <label for="importCsv" class="flex items-center justify-center gap-2 py-2 px-4 rounded-lg bg-gray-700 hover:bg-gray-600 text-white transition-colors cursor-pointer"><svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg><span>នាំចូល</span></label>
+                        <input type="file" id="importCsv" class="hidden" accept=".csv">
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Data Table -->
+        <div class="card p-6 rounded-xl overflow-x-auto">
+            <h2 class="text-2xl font-semibold mb-4 text-purple-400">តារាងកំណត់ត្រា</h2>
+            <div id="noRecords" class="text-center text-gray-500 p-8 hidden">
+                មិនមានកំណត់ត្រាទេ។ សូមបន្ថែមមួយចំនួន។
+            </div>
+            <table class="w-full text-left table-auto">
+                <thead>
+                    <tr class="bg-gray-800">
+                        <th class="py-3 px-4 rounded-tl-lg cursor-pointer hover:bg-gray-700/50" data-sort="username">ឈ្មោះអ្នកប្រើ</th>
+                        <th class="py-3 px-4 cursor-pointer hover:bg-gray-700/50" data-sort="deposit">ដាក់ប្រាក់</th>
+                        <th class="py-3 px-4 cursor-pointer hover:bg-gray-700/50" data-sort="withdraw">ដកប្រាក់</th>
+                        <th class="py-3 px-4 cursor-pointer hover:bg-gray-700/50" data-sort="balance">សមតុល្យ</th>
+                        <th class="py-3 px-4 cursor-pointer hover:bg-gray-700/50" data-sort="date">កាលបរិច្ឆេទ</th>
+                        <th class="py-3 px-4 rounded-tr-lg">សកម្មភាព</th>
+                    </tr>
+                </thead>
+                <tbody id="dataTableBody" class="divide-y divide-gray-700">
+                    <!-- Data will be injected here -->
+                </tbody>
+            </table>
+            <div id="pagination" class="flex justify-between items-center mt-4">
+                <button id="prevPage" class="py-2 px-4 rounded-lg bg-gray-700 hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">មុន</button>
+                <span id="pageInfo">ទំព័រ 1</span>
+                <button id="nextPage" class="py-2 px-4 rounded-lg bg-gray-700 hover:bg-gray-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">បន្ទាប់</button>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Message Box Modal -->
+    <div id="modalOverlay" class="fixed inset-0 bg-black bg-opacity-70 flex items-center justify-center p-4 hidden">
+        <div class="bg-gray-800 p-6 rounded-xl shadow-lg w-full max-w-sm text-center">
+            <p id="modalMessage" class="text-lg mb-4 text-gray-200"></p>
+            <button id="modalCloseBtn" class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-2 px-6 rounded-lg transition-colors">យល់ព្រម</button>
+        </div>
+    </div>
+    
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const recordForm = document.getElementById('recordForm');
+            const usernameInput = document.getElementById('username');
+            const depositInput = document.getElementById('deposit');
+            const withdrawInput = document.getElementById('withdraw');
+            const dateInput = document.getElementById('date');
+            const dataTableBody = document.getElementById('dataTableBody');
+            const noRecordsMessage = document.getElementById('noRecords');
+            const totalDepositEl = document.getElementById('totalDeposit');
+            const totalWithdrawEl = document.getElementById('totalWithdraw');
+            const totalBalanceEl = document.getElementById('totalBalance');
+            const searchInput = document.getElementById('searchInput');
+            const startDateInput = document.getElementById('startDate');
+            const endDateInput = document.getElementById('endDate');
+            const filterAllBtn = document.getElementById('filterAll');
+            const filterDepositBtn = document.getElementById('filterDeposit');
+            const filterWithdrawBtn = document.getElementById('filterWithdraw');
+            const exportBtn = document.getElementById('exportBtn');
+            const importCsvInput = document.getElementById('importCsv');
+            const addRecordBtn = document.getElementById('addRecordBtn');
+            const prevPageBtn = document.getElementById('prevPage');
+            const nextPageBtn = document.getElementById('nextPage');
+            const pageInfoEl = document.getElementById('pageInfo');
+            const modalOverlay = document.getElementById('modalOverlay');
+            const modalMessageEl = document.getElementById('modalMessage');
+            const modalCloseBtn = document.getElementById('modalCloseBtn');
+            
+            let records = JSON.parse(localStorage.getItem('moneyRecords')) || [];
+            let filteredRecords = [...records];
+            let editingIndex = -1;
+            let chartInstance = null;
+            let sortKey = 'date';
+            let sortDirection = 'asc';
+            let currentPage = 1;
+            const recordsPerPage = 10;
+            
+            // Set today's date
+            const today = new Date().toISOString().split('T')[0];
+            dateInput.value = today;
+
+            // Modal functionality
+            function showModal(message) {
+                modalMessageEl.textContent = message;
+                modalOverlay.classList.remove('hidden');
+            }
+
+            modalCloseBtn.addEventListener('click', () => {
+                modalOverlay.classList.add('hidden');
+            });
+
+            // Calculate balance and update records
+            function calculateAndSave() {
+                records.forEach(record => {
+                    record.balance = (record.deposit || 0) - (record.withdraw || 0);
+                });
+                localStorage.setItem('moneyRecords', JSON.stringify(records));
+            }
+
+            // Render the data table with pagination
+            function renderTable() {
+                dataTableBody.innerHTML = '';
+                if (filteredRecords.length === 0) {
+                    noRecordsMessage.classList.remove('hidden');
+                    prevPageBtn.disabled = true;
+                    nextPageBtn.disabled = true;
+                    pageInfoEl.textContent = 'ទំព័រ 0';
+                    return;
+                }
+                noRecordsMessage.classList.add('hidden');
+                
+                // Pagination logic
+                const totalPages = Math.ceil(filteredRecords.length / recordsPerPage);
+                const start = (currentPage - 1) * recordsPerPage;
+                const end = start + recordsPerPage;
+                const paginatedRecords = filteredRecords.slice(start, end);
+
+                paginatedRecords.forEach((record, index) => {
+                    const rowIndex = records.findIndex(r => r.id === record.id);
+                    const row = document.createElement('tr');
+                    row.classList.add('hover:bg-gray-800');
+                    row.innerHTML = `
+                        <td class="py-3 px-4">${record.username}</td>
+                        <td class="py-3 px-4 text-emerald-400">$${(record.deposit || 0).toFixed(2)}</td>
+                        <td class="py-3 px-4 text-red-400">$${(record.withdraw || 0).toFixed(2)}</td>
+                        <td class="py-3 px-4 text-blue-400">$${record.balance.toFixed(2)}</td>
+                        <td class="py-3 px-4">${record.date}</td>
+                        <td class="py-3 px-4 whitespace-nowrap space-x-2">
+                            <button data-index="${rowIndex}" class="edit-btn text-blue-400 hover:text-blue-300 action-button">កែសម្រួល</button>
+                            <button data-index="${rowIndex}" class="delete-btn text-red-400 hover:text-red-300 action-button">លុប</button>
+                        </td>
+                    `;
+                    dataTableBody.appendChild(row);
+                });
+                
+                prevPageBtn.disabled = currentPage === 1;
+                nextPageBtn.disabled = currentPage === totalPages;
+                pageInfoEl.textContent = `ទំព័រ ${currentPage} នៃ ${totalPages}`;
+            }
+
+            // Update summary and chart
+            function updateSummary() {
+                const totalDeposit = records.reduce((sum, record) => sum + (record.deposit || 0), 0);
+                const totalWithdraw = records.reduce((sum, record) => sum + (record.withdraw || 0), 0);
+                const totalBalance = totalDeposit - totalWithdraw;
+
+                totalDepositEl.textContent = `$${totalDeposit.toFixed(2)}`;
+                totalWithdrawEl.textContent = `$${totalWithdraw.toFixed(2)}`;
+                totalBalanceEl.textContent = `$${totalBalance.toFixed(2)}`;
+
+                // Chart.js data
+                const dates = [...new Set(records.map(r => r.date))].sort();
+                const depositData = dates.map(date => 
+                    records.filter(r => r.date === date).reduce((sum, r) => sum + (r.deposit || 0), 0)
+                );
+                const withdrawData = dates.map(date =>
+                    records.filter(r => r.date === date).reduce((sum, r) => sum + (r.withdraw || 0), 0)
+                );
+
+                if (chartInstance) {
+                    chartInstance.destroy();
+                }
+
+                const ctx = document.getElementById('balanceChart').getContext('2d');
+                chartInstance = new Chart(ctx, {
+                    type: 'line',
+                    data: {
+                        labels: dates,
+                        datasets: [
+                            {
+                                label: 'ប្រាក់ដាក់',
+                                data: depositData,
+                                borderColor: 'rgb(16, 185, 129)',
+                                backgroundColor: 'rgba(16, 185, 129, 0.2)',
+                                tension: 0.3,
+                                fill: true,
+                            },
+                            {
+                                label: 'ប្រាក់ដក',
+                                data: withdrawData,
+                                borderColor: 'rgb(239, 68, 68)',
+                                backgroundColor: 'rgba(239, 68, 68, 0.2)',
+                                tension: 0.3,
+                                fill: true,
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                labels: {
+                                    color: '#c9d1d9',
+                                    font: { size: 14 }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                ticks: { color: '#8b949e' },
+                                grid: { color: '#30363d' }
+                            },
+                            y: {
+                                ticks: { color: '#8b949e' },
+                                grid: { color: '#30363d' }
+                            }
+                        }
+                    }
+                });
+            }
+
+            // Main render function
+            function refreshUI() {
+                applyFilters();
+                updateSummary();
+            }
+
+            // Filter logic
+            function applyFilters() {
+                const searchTerm = searchInput.value.toLowerCase();
+                const startDate = startDateInput.value;
+                const endDate = endDateInput.value;
+                const filterType = document.querySelector('.filter-btn.active')?.dataset.filter || 'all';
+                
+                filteredRecords = records.filter(record => {
+                    const matchesSearch = record.username.toLowerCase().includes(searchTerm);
+                    const matchesDate = (!startDate || record.date >= startDate) && (!endDate || record.date <= endDate);
+                    const matchesType = (filterType === 'all') || 
+                                        (filterType === 'deposit' && (record.deposit || 0) > 0) ||
+                                        (filterType === 'withdraw' && (record.withdraw || 0) > 0);
+                    return matchesSearch && matchesDate && matchesType;
+                });
+
+                // Re-sort after filtering
+                if (sortKey) {
+                    filteredRecords.sort((a, b) => {
+                        let aVal = a[sortKey];
+                        let bVal = b[sortKey];
+                        
+                        if (sortKey === 'date') {
+                            aVal = new Date(a.date);
+                            bVal = new Date(b.date);
+                        }
+
+                        if (aVal < bVal) return sortDirection === 'asc' ? -1 : 1;
+                        if (aVal > bVal) return sortDirection === 'asc' ? 1 : -1;
+                        return 0;
+                    });
+                }
+                
+                currentPage = 1;
+                renderTable();
+            }
+
+            // Event Listeners
+            recordForm.addEventListener('submit', (e) => {
+                e.preventDefault();
+                const username = usernameInput.value.trim();
+                const deposit = parseFloat(depositInput.value) || 0;
+                const withdraw = parseFloat(withdrawInput.value) || 0;
+                const date = dateInput.value;
+                
+                if (!username || (!deposit && !withdraw)) {
+                    showModal('សូមបញ្ចូលឈ្មោះអ្នកប្រើ និងចំនួនទឹកប្រាក់ដែលដាក់ ឬដក។');
+                    return;
+                }
+
+                if (editingIndex > -1) {
+                    // Update existing record
+                    records[editingIndex] = { ...records[editingIndex], username, deposit, withdraw, date };
+                    editingIndex = -1;
+                    addRecordBtn.textContent = 'បន្ថែមកំណត់ត្រា';
+                } else {
+                    // Add new record
+                    const newRecord = {
+                        id: Date.now(),
+                        username,
+                        deposit,
+                        withdraw,
+                        date
+                    };
+                    records.unshift(newRecord);
+                }
+                
+                calculateAndSave();
+                recordForm.reset();
+                dateInput.value = today;
+                refreshUI();
+            });
+
+            dataTableBody.addEventListener('click', (e) => {
+                if (e.target.classList.contains('delete-btn')) {
+                    const index = parseInt(e.target.dataset.index);
+                    records.splice(index, 1);
+                    calculateAndSave();
+                    refreshUI();
+                } else if (e.target.classList.contains('edit-btn')) {
+                    const index = parseInt(e.target.dataset.index);
+                    const record = records[index];
+                    usernameInput.value = record.username;
+                    depositInput.value = record.deposit;
+                    withdrawInput.value = record.withdraw;
+                    dateInput.value = record.date;
+                    editingIndex = index;
+                    addRecordBtn.textContent = 'ធ្វើបច្ចុប្បន្នភាពកំណត់ត្រា';
+                }
+            });
+
+            document.querySelectorAll('th[data-sort]').forEach(header => {
+                header.addEventListener('click', () => {
+                    const key = header.dataset.sort;
+                    if (sortKey === key) {
+                        sortDirection = sortDirection === 'asc' ? 'desc' : 'asc';
+                    } else {
+                        sortKey = key;
+                        sortDirection = 'asc';
+                    }
+                    applyFilters();
+                });
+            });
+
+            searchInput.addEventListener('input', applyFilters);
+            startDateInput.addEventListener('change', applyFilters);
+            endDateInput.addEventListener('change', applyFilters);
+
+            filterAllBtn.addEventListener('click', () => {
+                applyFilters();
+                filterAllBtn.classList.add('bg-blue-500', 'hover:bg-blue-600');
+                filterDepositBtn.classList.remove('bg-emerald-500', 'hover:bg-emerald-600');
+                filterWithdrawBtn.classList.remove('bg-red-500', 'hover:bg-red-600');
+            });
+            filterDepositBtn.addEventListener('click', () => {
+                applyFilters();
+                filterAllBtn.classList.remove('bg-blue-500', 'hover:bg-blue-600');
+                filterDepositBtn.classList.add('bg-emerald-500', 'hover:bg-emerald-600');
+                filterWithdrawBtn.classList.remove('bg-red-500', 'hover:bg-red-600');
+            });
+            filterWithdrawBtn.addEventListener('click', () => {
+                applyFilters();
+                filterAllBtn.classList.remove('bg-blue-500', 'hover:bg-blue-600');
+                filterDepositBtn.classList.remove('bg-emerald-500', 'hover:bg-emerald-600');
+                filterWithdrawBtn.classList.add('bg-red-500', 'hover:bg-red-600');
+            });
+            
+            // Pagination listeners
+            prevPageBtn.addEventListener('click', () => {
+                if (currentPage > 1) {
+                    currentPage--;
+                    renderTable();
+                }
+            });
+            
+            nextPageBtn.addEventListener('click', () => {
+                const totalPages = Math.ceil(filteredRecords.length / recordsPerPage);
+                if (currentPage < totalPages) {
+                    currentPage++;
+                    renderTable();
+                }
+            });
+
+            // Export functionality
+            exportBtn.addEventListener('click', () => {
+                const exportType = window.prompt('ជ្រើសរើសប្រភេទនាំចេញ (csv, pdf, excel):', 'csv');
+                if (!exportType) return;
+                
+                const headers = ['Username', 'Deposit', 'Withdraw', 'Balance', 'Date'];
+                const data = filteredRecords.map(rec => [rec.username, rec.deposit, rec.withdraw, rec.balance, rec.date]);
+                
+                if (exportType.toLowerCase() === 'csv' || exportType.toLowerCase() === 'excel') {
+                    let csvContent = 'data:text/csv;charset=utf-8,\uFEFF' + headers.join(',') + '\n' +
+                                     data.map(row => row.join(',')).join('\n');
+                    const encodedUri = encodeURI(csvContent);
+                    const link = document.createElement('a');
+                    link.setAttribute('href', encodedUri);
+                    link.setAttribute('download', `financial_records.${exportType.toLowerCase() === 'csv' ? 'csv' : 'xls'}`);
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    showModal(`ឯកសារបាននាំចេញជា ${exportType.toUpperCase()} ដោយជោគជ័យ!`);
+                } else if (exportType.toLowerCase() === 'pdf') {
+                    const { jsPDF } = window.jspdf;
+                    const doc = new jsPDF();
+                    doc.setFont("NotoSansKhmer"); // Use a font that supports Khmer, if available
+                    doc.autoTable({
+                        head: [headers],
+                        body: data,
+                        startY: 20,
+                        styles: { font: "NotoSansKhmer" },
+                        headStyles: { fillColor: '#30363d' }
+                    });
+                    doc.save('financial_records.pdf');
+                    showModal('ឯកសារបាននាំចេញជា PDF ដោយជោគជ័យ!');
+                } else {
+                    showModal('ប្រភេទនាំចេញមិនត្រឹមត្រូវ');
+                }
+            });
+
+            // Import functionality
+            importCsvInput.addEventListener('change', (e) => {
+                const file = e.target.files[0];
+                if (!file) return;
+
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const csv = event.target.result;
+                    const rows = csv.split('\n').slice(1).filter(row => row.trim() !== '');
+                    const newRecords = rows.map(row => {
+                        const [username, deposit, withdraw, date] = row.split(',').map(s => s.trim());
+                        return {
+                            id: Date.now() + Math.random(),
+                            username: username || 'Unnamed',
+                            deposit: parseFloat(deposit) || 0,
+                            withdraw: parseFloat(withdraw) || 0,
+                            date: date || today,
+                        };
+                    });
+                    records.push(...newRecords);
+                    calculateAndSave();
+                    refreshUI();
+                    showModal(`បាននាំចូល ${newRecords.length} កំណត់ត្រាដោយជោគជ័យ!`);
+                };
+                reader.readAsText(file);
+            });
+            
+            // Initial render
+            refreshUI();
+        });
+    </script>
+</body>
+</html>
